@@ -6,50 +6,76 @@ import type { Command } from 'commander';
 import { analyzeCode } from '../analyzers/code-analyzer.js';
 import { analyzeProject } from '../analyzers/project-analyzer.js';
 import { buildGitReport } from '../analyzers/git-analyzer.js';
+import { loadConfig } from '../config/config.js';
 import { withSpinner } from '../output/progress.js';
 import {
   printBanner,
   printSubHeader,
   printKeyValueList,
   printTable,
-  printOk,
   printWarn,
   printCliError,
   printBlank,
 } from '../output/terminal.js';
 import { formatError, getExitCode } from '../utils/errors.js';
+import { parsePositiveInt } from '../utils/options.js';
+import { resolveProjectRoot } from '../utils/paths.js';
 import type { AnalysisReport, GitReport, ProjectInfo } from '../types/index.js';
 import { isTreeSitterAvailable } from '../parsers/tree-sitter/parser.js';
 
 export function registerAnalyzeCommand(program: Command): void {
   program
-    .command('analyze')
+    .command('analyze [path]')
     .description('Run a full repository analysis (files, LoC, languages, structure, issues)')
     .option('--no-git', 'Skip Git analysis')
     .option('--no-tree-sitter', 'Skip Tree-sitter AST parsing')
-    .action(async (opts: { git?: boolean; treeSitter?: boolean }) => {
-      await runAnalyze({
-        includeGit: opts.git !== false,
-        includeTreeSitter: opts.treeSitter !== false,
-      });
+    .option('--top <n>', 'Number of top languages and largest files to display', '8')
+    .option('--json', 'Output full analysis report as JSON')
+    .action(async (
+      targetPath: string | undefined,
+      opts: { git?: boolean; treeSitter?: boolean; top?: string; json?: boolean }
+    ) => {
+      try {
+        const top = parsePositiveInt(opts.top ?? '8', '--top');
+        await runAnalyze(targetPath, {
+          includeGit: opts.git !== false,
+          includeTreeSitter: opts.treeSitter !== false,
+          top,
+          json: opts.json === true,
+        });
+      } catch (err) {
+        printCliError('Analysis failed.', formatError(err));
+        process.exit(getExitCode(err));
+      }
     });
 }
 
-async function runAnalyze(options: { includeGit: boolean; includeTreeSitter: boolean }): Promise<void> {
-  printBanner('analyze');
-  const projectRoot = process.cwd();
+async function runAnalyze(
+  targetPath: string | undefined,
+  options: { includeGit: boolean; includeTreeSitter: boolean; top: number; json: boolean }
+): Promise<void> {
+  if (!options.json) printBanner('analyze');
 
   try {
+    const projectRoot = await resolveProjectRoot(targetPath);
+    const config = await loadConfig(projectRoot);
+    const includeGit = options.includeGit && config.analysis.git;
+    const includeCode = config.analysis.code;
+
     // Run project analysis, code analysis, and optionally git in parallel
     const [projectInfo, codeReport, gitReport] = await withSpinner(
       'Analyzing repository...',
       async (spinner) => {
         const results = await Promise.allSettled([
-          analyzeProject(projectRoot),
-          analyzeCode(projectRoot, {
-            maxParsedFiles: options.includeTreeSitter ? 100 : 0,
-          }),
-          options.includeGit ? buildGitReport(projectRoot).catch(() => null) : Promise.resolve(null),
+          analyzeProject(projectRoot, { ignoreNames: config.ignore }),
+          includeCode
+            ? analyzeCode(projectRoot, {
+                ignoreNames: config.ignore,
+                maxParsedFiles: options.includeTreeSitter ? 100 : 0,
+                largestFilesLimit: options.top,
+              })
+            : Promise.resolve(null),
+          includeGit ? buildGitReport(projectRoot).catch(() => null) : Promise.resolve(null),
         ]);
 
         spinner.succeed('Analysis complete');
@@ -59,8 +85,14 @@ async function runAnalyze(options: { includeGit: boolean; includeTreeSitter: boo
         const git = results[2]?.status === 'fulfilled' ? results[2].value : null;
 
         return [proj, code, git] as [ProjectInfo | null, AnalysisReport | null, GitReport | null];
-      }
+      },
+      { silent: options.json }
     );
+
+    if (options.json) {
+      console.log(JSON.stringify({ project: projectInfo, code: codeReport, git: gitReport }, null, 2));
+      process.exit(0);
+    }
 
     // ── Project overview ──────────────────────────────────────────────────────
     if (projectInfo !== null) {
@@ -87,7 +119,7 @@ async function runAnalyze(options: { includeGit: boolean; includeTreeSitter: boo
       if (codeReport.languageStats.length > 0) {
         printSubHeader('Language Distribution');
         printTable(
-          codeReport.languageStats.slice(0, 8).map((s) => [
+          codeReport.languageStats.slice(0, options.top).map((s) => [
             s.language,
             `${s.fileCount} files  ${s.lineCount.toLocaleString()} lines  (${s.percentage}%)`,
           ]),
@@ -99,7 +131,7 @@ async function runAnalyze(options: { includeGit: boolean; includeTreeSitter: boo
       if (codeReport.largestFiles.length > 0) {
         printSubHeader('Largest Files');
         printTable(
-          codeReport.largestFiles.slice(0, 8).map((f) => [f.path, `${f.lines} lines`]),
+          codeReport.largestFiles.slice(0, options.top).map((f) => [f.path, `${f.lines} lines`]),
           ['File', 'Lines']
         );
       }
@@ -139,7 +171,7 @@ async function runAnalyze(options: { includeGit: boolean; includeTreeSitter: boo
     }
 
     // ── Git snapshot ──────────────────────────────────────────────────────────
-    if (options.includeGit && gitReport !== null) {
+    if (includeGit && gitReport !== null) {
       printSubHeader('Git Snapshot');
       printKeyValueList([
         ['Branch', gitReport.branch ?? 'detached'],

@@ -17,11 +17,13 @@ export async function analyzeCode(
   options: {
     ignoreNames?: string[];
     maxParsedFiles?: number;
+    largestFilesLimit?: number;
   } = {}
 ): Promise<AnalysisReport> {
   const {
     ignoreNames = ['node_modules', '.git', 'dist', 'build', '.next', 'coverage', '__pycache__', 'target'],
     maxParsedFiles = 100,
+    largestFilesLimit = 10,
   } = options;
 
   // Walk all files
@@ -67,10 +69,10 @@ export async function analyzeCode(
       };
     });
 
-  // Largest files (top 10)
+  // Largest files (top N)
   const largestFiles = fileSizes
     .sort((a, b) => b.lines - a.lines)
-    .slice(0, 10);
+    .slice(0, largestFilesLimit);
 
   // Largest directories (by file count)
   const dirFileCounts = new Map<string, number>();

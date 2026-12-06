@@ -68,12 +68,12 @@ program
   })
   .addHelpText('after', `
 Examples:
-  $ geodev init          Initialize GeoDev in this repository
-  $ geodev doctor        Check your development environment
-  $ geodev inspect       Inspect project type and structure
-  $ geodev deps          Analyze dependencies
-  $ geodev git           Show Git repository status
-  $ geodev analyze       Full repository analysis
+  $ geodev init             Initialize GeoDev in this repository
+  $ geodev doctor           Check your development environment
+  $ geodev inspect [path]   Inspect project type and structure
+  $ geodev deps             Analyze dependencies
+  $ geodev git              Show Git repository status
+  $ geodev analyze --json   Full repository analysis as JSON
 
 Exit Codes:
   0  Success

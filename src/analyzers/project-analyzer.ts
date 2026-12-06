@@ -71,7 +71,8 @@ async function detectProjectType(projectRoot: string): Promise<ProjectType> {
   if (await pathExists(joinPath(projectRoot, 'go.mod'))) return 'go';
   if (await pathExists(joinPath(projectRoot, 'composer.json'))) return 'php';
   if (await pathExists(joinPath(projectRoot, 'Gemfile'))) return 'ruby';
-  if (await pathExists(joinPath(projectRoot, '*.csproj'))) return 'dotnet';
+  const rootEntries = await listDir(projectRoot);
+  if (rootEntries.some((entry) => entry.isFile() && entry.name.endsWith('.csproj'))) return 'dotnet';
   return 'unknown';
 }
 
@@ -103,14 +104,17 @@ async function findConfigFiles(projectRoot: string): Promise<string[]> {
 /**
  * Build a complete ProjectInfo for the given directory.
  */
-export async function analyzeProject(projectRoot: string): Promise<ProjectInfo> {
+export async function analyzeProject(
+  projectRoot: string,
+  options: { ignoreNames?: string[] } = {}
+): Promise<ProjectInfo> {
   // Read package.json if present
   const pkgPath = joinPath(projectRoot, 'package.json');
   const pkg = await readJsonFile<Record<string, unknown>>(pkgPath);
 
   // Gather all file paths for language detection
   const allFiles = await walkDirectory(projectRoot, {
-    ignoreNames: ['node_modules', '.git', 'dist', 'build', '.next', 'coverage', '__pycache__'],
+    ignoreNames: options.ignoreNames ?? ['node_modules', '.git', 'dist', 'build', '.next', 'coverage', '__pycache__'],
   });
 
   const primaryLanguage = detectPrimaryLanguage(allFiles);

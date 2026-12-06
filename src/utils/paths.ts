@@ -4,6 +4,23 @@
 
 import * as path from 'node:path';
 import * as os from 'node:os';
+import { isDirectory } from '../services/filesystem.js';
+import { GeodDevError } from './errors.js';
+
+/**
+ * Resolve and validate a target project root directory.
+ * Defaults to the current working directory when no path is provided.
+ */
+export async function resolveProjectRoot(targetPath?: string): Promise<string> {
+  const resolved = targetPath ? path.resolve(process.cwd(), targetPath) : process.cwd();
+  if (!(await isDirectory(resolved))) {
+    throw new GeodDevError(`Directory not found: ${resolved}`, {
+      suggestion: 'Pass an existing directory path or run the command inside a project directory.',
+      exitCode: 1,
+    });
+  }
+  return resolved;
+}
 
 /**
  * Resolve a path relative to the current working directory.

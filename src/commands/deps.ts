@@ -10,40 +10,61 @@ import {
   printSubHeader,
   printKeyValueList,
   printTable,
-  printOk,
   printWarn,
   printCliError,
   printBlank,
 } from '../output/terminal.js';
 import { formatError, getExitCode } from '../utils/errors.js';
+import { parsePositiveInt } from '../utils/options.js';
+import { resolveProjectRoot } from '../utils/paths.js';
 import type { DependencyReport } from '../types/index.js';
 
 export function registerDepsCommand(program: Command): void {
   program
-    .command('deps')
+    .command('deps [path]')
     .description('Analyze project dependencies and lockfiles')
     .option('--show-dev', 'Also list dev dependencies')
     .option('--limit <n>', 'Max dependencies to show in list', '20')
-    .action(async (opts: { showDev?: boolean; limit?: string }) => {
-      await runDeps({
-        showDev: opts.showDev === true,
-        limit: parseInt(opts.limit ?? '20', 10),
-      });
+    .option('--json', 'Output dependency report as JSON')
+    .action(async (targetPath: string | undefined, opts: { showDev?: boolean; limit?: string; json?: boolean }) => {
+      try {
+        const limit = parsePositiveInt(opts.limit ?? '20', '--limit');
+        await runDeps(targetPath, {
+          showDev: opts.showDev === true,
+          limit,
+          json: opts.json === true,
+        });
+      } catch (err) {
+        printCliError('Unable to analyze dependencies.', formatError(err));
+        process.exit(getExitCode(err));
+      }
     });
 }
 
-async function runDeps(options: { showDev: boolean; limit: number }): Promise<void> {
-  printBanner('deps');
-  const projectRoot = process.cwd();
+async function runDeps(
+  targetPath: string | undefined,
+  options: { showDev: boolean; limit: number; json: boolean }
+): Promise<void> {
+  if (!options.json) printBanner('deps');
 
   try {
-    const report = await withSpinner('Analyzing dependencies...', async (spinner) => {
-      const result = await analyzeDependencies(projectRoot);
-      spinner.succeed('Dependency analysis complete');
-      return result;
-    });
+    const projectRoot = await resolveProjectRoot(targetPath);
 
-    renderDepsReport(report, options);
+    const report = await withSpinner(
+      'Analyzing dependencies...',
+      async (spinner) => {
+        const result = await analyzeDependencies(projectRoot);
+        spinner.succeed('Dependency analysis complete');
+        return result;
+      },
+      { silent: options.json }
+    );
+
+    if (options.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      renderDepsReport(report, options);
+    }
     process.exit(0);
 
   } catch (err) {

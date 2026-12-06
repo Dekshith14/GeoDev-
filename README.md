@@ -6,7 +6,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen)](https://nodejs.org)
 
-GeoDev is a developer-productivity and repository-intelligence CLI.  
+GeoDev is a developer-productivity and repository-intelligence CLI.
+
 It inspects software projects, diagnoses environment problems, analyzes dependencies, inspects Git state, parses source code with Tree-sitter, and produces clean terminal reports — without requiring an internet connection or an AI service.
 
 ---
@@ -84,8 +85,9 @@ geodev analyze    # full repository report
 
 ## Example Output
 
-```
+```text
 GeoDev Doctor
+
 ────────────────────────────────────
 
 ✓ Node.js       v20.20.2
@@ -97,6 +99,7 @@ GeoDev Doctor
 ⚠ Port 5000     Already in use
 
 ────────────────────────────────────
+
 Project Health: 82/100
 ```
 
@@ -104,8 +107,9 @@ Project Health: 82/100
 
 ## Architecture
 
-```
+```text
 geodev/
+
 ├── src/
 │   ├── cli.ts                  # Entry point & Commander setup
 │   ├── commands/               # One file per CLI command
@@ -136,20 +140,124 @@ geodev/
 
 ## Development
 
+Clone the repository and install dependencies:
+
 ```bash
-git clone https://github.com/geodev/geodev.git
-cd geodev
+git clone https://github.com/Dekshith14/GeoDev.git
+cd GeoDev
+
 npm install
+
 npm run typecheck
 npm test
 npm run build
 ```
 
-Running from source:
+### Running from Source
+
+During development, you can run GeoDev directly with `tsx` without building first:
 
 ```bash
 npm run dev -- doctor
 npm run dev -- inspect
+npm run dev -- analyze
+npm run dev -- deps --show-dev
+```
+
+---
+
+## Usage, Development & Testing
+
+### 1. Running Directly via Compiled CLI
+
+You can execute the built CLI from the repository root:
+
+```bash
+# Show version and help
+node dist/cli.js --help
+node dist/cli.js --version
+
+# Run development environment health check
+node dist/cli.js doctor
+
+# Inspect project type, languages, frameworks, config files
+node dist/cli.js inspect
+
+# Inspect project in a specific directory
+node dist/cli.js inspect /path/to/another/repo
+
+# Analyze dependencies & lockfiles
+node dist/cli.js deps
+node dist/cli.js deps --show-dev
+
+# Git repository intelligence (branch, commits, status)
+node dist/cli.js git
+
+# Full repository analysis (AST symbols, functions, classes, LoC)
+node dist/cli.js analyze
+node dist/cli.js analyze --top 15
+node dist/cli.js analyze --json > report.json
+
+# Initialize GeoDev config (.geodev/config.json)
+node dist/cli.js init
+```
+
+### 2. Running in Development Mode (Live TypeScript with `tsx`)
+
+During development, you don't need to run a build first:
+
+```bash
+# Run commands directly with tsx
+npm run dev -- doctor
+npm run dev -- inspect
+npm run dev -- analyze
+npm run dev -- deps --show-dev
+```
+
+### 3. Running Globally on Your Machine (`npm link`)
+
+To test GeoDev like a globally installed CLI from anywhere on your terminal:
+
+```bash
+# Link the package globally on your system
+npm link
+
+# Now run 'geodev' from ANY repository on your computer
+geodev doctor
+geodev inspect
+geodev deps
+geodev deps --show-dev
+geodev git
+geodev analyze
+geodev analyze --top 15
+```
+
+To unlink later:
+
+```bash
+npm unlink -g geodev
+```
+
+### 4. Build & Quality Verification Commands
+
+```bash
+# Run TypeScript type check
+npm run typecheck
+
+# Build to dist/ directory
+npm run build
+
+# Run all test suites (Vitest)
+npm test
+
+# Run tests in watch mode
+npm run test:watch
+
+# Run tests with code coverage report
+npm run test:coverage
+
+# Verify npm packaging artifact contents
+npm pack --dry-run
 ```
 
 ---
@@ -157,9 +265,9 @@ npm run dev -- inspect
 ## Testing
 
 ```bash
-npm test                # run all tests
-npm run test:coverage   # with coverage report
-npm run test:watch      # watch mode
+npm test
+npm run test:coverage
+npm run test:watch
 ```
 
 ---
@@ -176,8 +284,10 @@ npm run test:watch      # watch mode
 
 ## Security
 
-GeoDev is primarily read-only and does not modify user files.  
-All external process execution uses argument arrays, not shell string interpolation.  
+GeoDev is primarily read-only and does not modify user files.
+
+All external process execution uses argument arrays, not shell string interpolation.
+
 See [SECURITY.md](./SECURITY.md) for the full security policy.
 
 ---

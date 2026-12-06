@@ -4,40 +4,52 @@
 
 import type { Command } from 'commander';
 import { analyzeProject } from '../analyzers/project-analyzer.js';
+import { loadConfig } from '../config/config.js';
 import { withSpinner } from '../output/progress.js';
 import {
   printBanner,
   printSubHeader,
   printKeyValueList,
   printOk,
-  printWarn,
   printCliError,
   printBlank,
 } from '../output/terminal.js';
 import { formatError, getExitCode } from '../utils/errors.js';
+import { resolveProjectRoot } from '../utils/paths.js';
 import type { ProjectInfo } from '../types/index.js';
 
 export function registerInspectCommand(program: Command): void {
   program
-    .command('inspect')
-    .description('Inspect the current repository structure and project type')
-    .action(async () => {
-      await runInspect();
+    .command('inspect [path]')
+    .description('Inspect repository structure, languages, frameworks, and configuration')
+    .option('--json', 'Output inspection result as JSON')
+    .action(async (targetPath: string | undefined, opts: { json?: boolean }) => {
+      await runInspect(targetPath, opts.json === true);
     });
 }
 
-async function runInspect(): Promise<void> {
-  printBanner('inspect');
-  const projectRoot = process.cwd();
+async function runInspect(targetPath: string | undefined, json: boolean): Promise<void> {
+  if (!json) printBanner('inspect');
 
   try {
-    const info = await withSpinner('Inspecting project...', async (spinner) => {
-      const result = await analyzeProject(projectRoot);
-      spinner.succeed('Inspection complete');
-      return result;
-    });
+    const projectRoot = await resolveProjectRoot(targetPath);
+    const config = await loadConfig(projectRoot);
 
-    renderProjectInfo(info);
+    const info = await withSpinner(
+      'Inspecting project...',
+      async (spinner) => {
+        const result = await analyzeProject(projectRoot, { ignoreNames: config.ignore });
+        spinner.succeed('Inspection complete');
+        return result;
+      },
+      { silent: json }
+    );
+
+    if (json) {
+      console.log(JSON.stringify(info, null, 2));
+    } else {
+      renderProjectInfo(info);
+    }
     process.exit(0);
 
   } catch (err) {
