@@ -8,10 +8,10 @@ import { isCI, isTTY } from '../utils/platform.js';
 
 const SPINNER_ENABLED = isTTY() && !isCI();
 
-export function createSpinner(text: string): Ora {
+export function createSpinner(text: string, silent: boolean = false): Ora {
   return ora({
     text,
-    isSilent: !SPINNER_ENABLED,
+    isSilent: silent || !SPINNER_ENABLED,
     spinner: 'dots',
   });
 }
@@ -22,9 +22,10 @@ export function createSpinner(text: string): Ora {
  */
 export async function withSpinner<T>(
   text: string,
-  operation: (spinner: Ora) => Promise<T>
+  operation: (spinner: Ora) => Promise<T>,
+  options: { silent?: boolean } = {}
 ): Promise<T> {
-  const spinner = createSpinner(text);
+  const spinner = createSpinner(text, options.silent === true);
   spinner.start();
   try {
     const result = await operation(spinner);

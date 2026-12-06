@@ -5,25 +5,25 @@
 import type { Command } from 'commander';
 import * as clack from '@clack/prompts';
 import { isInitialized, saveConfig, DEFAULT_CONFIG } from '../config/config.js';
-import { geodevConfigPath, geodevDir } from '../utils/paths.js';
+import { geodevConfigPath, geodevDir, resolveProjectRoot } from '../utils/paths.js';
 import { formatError, getExitCode } from '../utils/errors.js';
-import { printBanner, printOk, printWarn, printCliError } from '../output/terminal.js';
+import { printBanner, printOk, printCliError } from '../output/terminal.js';
 
 export function registerInitCommand(program: Command): void {
   program
-    .command('init')
-    .description('Initialize GeoDev configuration in the current repository')
+    .command('init [path]')
+    .description('Initialize GeoDev configuration in a repository')
     .option('--force', 'Overwrite existing configuration without prompting')
-    .action(async (opts: { force?: boolean }) => {
-      await runInit(opts.force === true);
+    .action(async (targetPath: string | undefined, opts: { force?: boolean }) => {
+      await runInit(targetPath, opts.force === true);
     });
 }
 
-async function runInit(force: boolean): Promise<void> {
+async function runInit(targetPath: string | undefined, force: boolean): Promise<void> {
   printBanner('init');
-  const projectRoot = process.cwd();
 
   try {
+    const projectRoot = await resolveProjectRoot(targetPath);
     const alreadyInitialized = await isInitialized(projectRoot);
 
     if (alreadyInitialized && !force) {

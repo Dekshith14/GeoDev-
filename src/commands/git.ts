@@ -9,34 +9,44 @@ import {
   printBanner,
   printSubHeader,
   printKeyValueList,
-  printWarn,
   printCliError,
   printBlank,
 } from '../output/terminal.js';
 import { formatError, getExitCode, NotAGitRepoError } from '../utils/errors.js';
+import { resolveProjectRoot } from '../utils/paths.js';
 import type { GitReport } from '../types/index.js';
 
 export function registerGitCommand(program: Command): void {
   program
-    .command('git')
+    .command('git [path]')
     .description('Inspect Git repository state, history, and contributors')
-    .action(async () => {
-      await runGit();
+    .option('--json', 'Output Git report as JSON')
+    .action(async (targetPath: string | undefined, opts: { json?: boolean }) => {
+      await runGit(targetPath, opts.json === true);
     });
 }
 
-async function runGit(): Promise<void> {
-  printBanner('git');
-  const projectRoot = process.cwd();
+async function runGit(targetPath: string | undefined, json: boolean): Promise<void> {
+  if (!json) printBanner('git');
 
   try {
-    const report = await withSpinner('Reading git repository...', async (spinner) => {
-      const result = await buildGitReport(projectRoot);
-      spinner.succeed('Git data read');
-      return result;
-    });
+    const projectRoot = await resolveProjectRoot(targetPath);
 
-    renderGitReport(report);
+    const report = await withSpinner(
+      'Reading git repository...',
+      async (spinner) => {
+        const result = await buildGitReport(projectRoot);
+        spinner.succeed('Git data read');
+        return result;
+      },
+      { silent: json }
+    );
+
+    if (json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      renderGitReport(report);
+    }
     process.exit(0);
 
   } catch (err) {

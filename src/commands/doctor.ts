@@ -14,49 +14,51 @@ import {
   printWarn,
   printError,
   printSkip,
-  printSeparator,
   printHealthScore,
   printCliError,
-  printBlank,
 } from '../output/terminal.js';
 import { formatError, getExitCode } from '../utils/errors.js';
+import { resolveProjectRoot } from '../utils/paths.js';
 import type { DoctorCheck, DoctorReport } from '../types/index.js';
 
 export function registerDoctorCommand(program: Command): void {
   program
-    .command('doctor')
+    .command('doctor [path]')
     .description('Check your development environment health')
-    .action(async () => {
-      await runDoctor();
+    .option('--json', 'Output doctor report as JSON')
+    .action(async (targetPath: string | undefined, opts: { json?: boolean }) => {
+      await runDoctor(targetPath, opts.json === true);
     });
 }
 
-async function runDoctor(): Promise<void> {
-  printBanner('doctor');
-  const projectRoot = process.cwd();
+async function runDoctor(targetPath: string | undefined, json: boolean): Promise<void> {
+  if (!json) printBanner('doctor');
   const checks: DoctorCheck[] = [];
 
   try {
+    const projectRoot = await resolveProjectRoot(targetPath);
+
     // ── Tool checks ──────────────────────────────────────────────────────────
-    const tools = await withSpinner('Checking installed tools...', async (spinner) => {
-      const result = await detectEnvironmentTools();
-      spinner.succeed('Tools checked');
-      return result;
-    });
+    const tools = await withSpinner(
+      'Checking installed tools...',
+      async (spinner) => {
+        const result = await detectEnvironmentTools();
+        spinner.succeed('Tools checked');
+        return result;
+      },
+      { silent: json }
+    );
 
     for (const tool of tools) {
       if (!['Node.js', 'npm', 'Git', 'Docker', 'Python', 'Java'].includes(tool.name)) continue;
 
       if (tool.installed) {
-        printOk(tool.name, tool.version ?? 'installed');
-        checks.push({ label: tool.name, status: 'ok', detail: tool.version ?? '', points: getToolPoints(tool.name) });
+        checks.push({ label: tool.name, status: 'ok', detail: tool.version ?? 'installed', points: getToolPoints(tool.name) });
       } else {
         const isRequired = tool.name === 'Node.js' || tool.name === 'npm' || tool.name === 'Git';
         if (isRequired) {
-          printError(tool.name, 'not found');
           checks.push({ label: tool.name, status: 'error', detail: 'not found', points: 0 });
         } else {
-          printSkip(tool.name, 'not installed');
           checks.push({ label: tool.name, status: 'skip', detail: 'not installed', points: getToolPoints(tool.name) });
         }
       }
@@ -66,10 +68,8 @@ async function runDoctor(): Promise<void> {
     const dockerEnv = await detectDockerEnvironment();
     if (dockerEnv.installed) {
       if (dockerEnv.daemonRunning) {
-        printOk('Docker daemon', 'running');
         checks.push({ label: 'Docker daemon', status: 'ok', detail: 'running', points: 5 });
       } else {
-        printWarn('Docker daemon', 'not running');
         checks.push({ label: 'Docker daemon', status: 'warn', detail: 'not running', points: 2 });
       }
     }
@@ -77,26 +77,26 @@ async function runDoctor(): Promise<void> {
     // ── Git repository ───────────────────────────────────────────────────────
     const inGitRepo = await isGitRepo(projectRoot);
     if (inGitRepo) {
-      printOk('Git repository', 'detected');
       checks.push({ label: 'Git repository', status: 'ok', detail: 'detected', points: 5 });
     } else {
-      printWarn('Git repository', 'not a git repo');
-      checks.push({ label: 'Git repository', status: 'warn', detail: 'not initialized', points: 0 });
+      checks.push({ label: 'Git repository', status: 'warn', detail: 'not a git repo', points: 0 });
     }
 
     // ── Environment files ────────────────────────────────────────────────────
     const envFiles = await detectEnvFiles(projectRoot);
     if (envFiles.length > 0) {
-      printOk('Env files', envFiles.join(', '));
       checks.push({ label: 'Env files', status: 'ok', detail: envFiles.join(', '), points: 5 });
     } else {
-      printSkip('Env files', 'none found');
       checks.push({ label: 'Env files', status: 'skip', detail: 'none found', points: 5 });
     }
 
     // ── Health score ──────────────────────────────────────────────────────────
     const report = computeReport(checks);
-    printHealthScore(report.healthScore);
+    if (json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      renderDoctorChecks(report);
+    }
 
     // Exit code: 1 if any critical tool is missing
     const hasErrors = checks.some((c) => c.status === 'error');
@@ -106,6 +106,26 @@ async function runDoctor(): Promise<void> {
     printCliError('Doctor check failed.', formatError(err));
     process.exit(getExitCode(err));
   }
+}
+
+function renderDoctorChecks(report: DoctorReport): void {
+  for (const check of report.checks) {
+    switch (check.status) {
+      case 'ok':
+        printOk(check.label, check.detail);
+        break;
+      case 'warn':
+        printWarn(check.label, check.detail);
+        break;
+      case 'error':
+        printError(check.label, check.detail);
+        break;
+      case 'skip':
+        printSkip(check.label, check.detail);
+        break;
+    }
+  }
+  printHealthScore(report.healthScore);
 }
 
 function getToolPoints(name: string): number {
